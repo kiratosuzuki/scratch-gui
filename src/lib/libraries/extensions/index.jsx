@@ -326,14 +326,14 @@ export default [
     }
     ,
     {
-        name: 'For Unity', //タイトル
+        name: 'SU-RoboLearn', //タイトル
         extensionId: 'newblocks', //ID
         collaborator: 'Kirato', //作者
         iconURL: newBlockImage, //でかい画像
         insetIconURL: newBlockButtonImage, //小さい画像
         description: (
             <FormattedMessage
-                defaultMessage="Scratch for Unity!"  //説明文
+                defaultMessage="Control your Unity robot with Scratch!"  //説明文
                 description="my block"
                 id="gui.extension.newblocks.description"
             />
@@ -346,7 +346,7 @@ export default [
 
     },
     {
-        name: 'For Unity Neo', //タイトル
+        name: 'For Unity', //タイトル
         extensionId: 'turtlebot', //ID
         collaborator: 'Kirato', //作者
         iconURL: turtlebotImage, //でかい画像
