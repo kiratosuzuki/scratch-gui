@@ -65660,12 +65660,28 @@ class Scratch3NewBlocks {
     this._response = null;
     this.lastReply = '';
     this.lastCamera = '';
+
+    // 直線移動
+    this.moveSpeed = 50;
+    this.totalDistance = 0;
+    this._pendingDist = undefined;
+
+    // 回転
+    this.turnSpeed = 50;
+    this.totalAngle = 0;
+    this._pendingAngle = undefined;
+
+    // 車輪
+    this.leftWheelSpeed = 50;
+    this.rightWheelSpeed = 50;
+    this.leftWheelDistance = 0;
+    this.rightWheelDistance = 0;
+    this._pendingLeftDist = undefined;
+    this._pendingRightDist = undefined;
     this.wsOrder = null;
     this.wsResponse = null;
     this.wsReply = null;
     this.wsCamera = null;
-
-    // 緑の旗が押されたときに自動接続
     this.runtime.on('PROJECT_START', () => this._autoConnect());
   }
   _resetState() {
@@ -65674,6 +65690,18 @@ class Scratch3NewBlocks {
     this._response = null;
     this.lastReply = '';
     this.lastCamera = '';
+    this.moveSpeed = 50;
+    this.totalDistance = 0;
+    this._pendingDist = undefined;
+    this.turnSpeed = 50;
+    this.totalAngle = 0;
+    this._pendingAngle = undefined;
+    this.leftWheelSpeed = 50;
+    this.rightWheelSpeed = 50;
+    this.leftWheelDistance = 0;
+    this.rightWheelDistance = 0;
+    this._pendingLeftDist = undefined;
+    this._pendingRightDist = undefined;
   }
   async _autoConnect() {
     this._resetState();
@@ -65696,6 +65724,21 @@ class Scratch3NewBlocks {
     this.wsResponse.onmessage = e => {
       log.info('📩 response 受信: ' + e.data);
       if (this._waiting) {
+        // 応答受信時に蓄積処理
+        if (this._pendingDist !== undefined) {
+          this.totalDistance += this._pendingDist;
+          this._pendingDist = undefined;
+        }
+        if (this._pendingAngle !== undefined) {
+          this.totalAngle += this._pendingAngle;
+          this._pendingAngle = undefined;
+        }
+        if (this._pendingLeftDist !== undefined) {
+          this.leftWheelDistance += this._pendingLeftDist;
+          this.rightWheelDistance += this._pendingRightDist;
+          this._pendingLeftDist = undefined;
+          this._pendingRightDist = undefined;
+        }
         this._response = e.data;
       }
     };
@@ -65712,8 +65755,6 @@ class Scratch3NewBlocks {
     this.wsCamera.onmessage = e => {
       this.lastCamera = e.data;
     };
-
-    // 接続確立を待ってから指示ブロックを解放
     log.info('⏳ Waiting 1 sec for stable connection...');
     await new Promise(res => setTimeout(res, 1000));
     this._ready = true;
@@ -65724,36 +65765,69 @@ class Scratch3NewBlocks {
       id: 'newblocks',
       name: 'For Unity',
       blocks: [
-      // {
-      //     opcode: 'sendMessage',
-      //     blockType: BlockType.COMMAND,
-      //     text: 'debug [msg] を送信',
-      //     arguments: {
-      //         msg: { type: ArgumentType.STRING, defaultValue: 'Hello' }
-      //     }
-      // },
-      // {
-      //     opcode: 'getLastMessage',
-      //     blockType: BlockType.REPORTER,
-      //     text: '受信したメッセージ'
-      // },
-      // {
-      //     opcode: 'clearLastMessage',
-      //     blockType: BlockType.COMMAND,
-      //     text: '受信メッセージをクリア'
-      // },
-      // --- /unity/order 送信 + /unity/response 待機 ---
-      {
+      // ── 直線移動 ──
+      '---', {
         opcode: 'sendMove',
         blockType: BlockType.COMMAND,
         text: '[VALUE] cm前へ進む',
         arguments: {
           VALUE: {
             type: ArgumentType.NUMBER,
+            defaultValue: 10
+          }
+        }
+      }, {
+        opcode: 'sendMoveVT',
+        blockType: BlockType.COMMAND,
+        text: '速度 [SPEED] cm/sで [TIME] 秒前に進む',
+        arguments: {
+          SPEED: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          TIME: {
+            type: ArgumentType.NUMBER,
             defaultValue: 1
           }
         }
       }, {
+        opcode: 'setMoveSpeed',
+        blockType: BlockType.COMMAND,
+        text: '速度を [SPEED] cm/sにする',
+        arguments: {
+          SPEED: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          }
+        }
+      }, {
+        opcode: 'changeMoveSpeed',
+        blockType: BlockType.COMMAND,
+        text: '速度を [DELTA] cm/sずつ変える',
+        arguments: {
+          DELTA: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 5
+          }
+        }
+      }, {
+        opcode: 'subMoveSpeed',
+        blockType: BlockType.REPORTER,
+        text: '現在の速度（cm/s）',
+        arguments: {}
+      }, {
+        opcode: 'subTotalDistance',
+        blockType: BlockType.REPORTER,
+        text: '前に進んだ距離の合計（cm）',
+        arguments: {}
+      }, {
+        opcode: 'clearDistance',
+        blockType: BlockType.COMMAND,
+        text: '前進距離を0にする',
+        arguments: {}
+      },
+      // ── 回転 ──
+      '---', {
         opcode: 'sendTurn',
         blockType: BlockType.COMMAND,
         text: '[VALUE] 度回転する',
@@ -65764,6 +65838,179 @@ class Scratch3NewBlocks {
           }
         }
       }, {
+        opcode: 'sendTurnVT',
+        blockType: BlockType.COMMAND,
+        text: '角速度 [SPEED] deg/sで [TIME] 秒回転する',
+        arguments: {
+          SPEED: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          TIME: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 1
+          }
+        }
+      }, {
+        opcode: 'setTurnSpeed',
+        blockType: BlockType.COMMAND,
+        text: '角速度を [SPEED] deg/sにする',
+        arguments: {
+          SPEED: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          }
+        }
+      }, {
+        opcode: 'changeTurnSpeed',
+        blockType: BlockType.COMMAND,
+        text: '角速度を [DELTA] deg/sずつ変える',
+        arguments: {
+          DELTA: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 5
+          }
+        }
+      }, {
+        opcode: 'subTurnSpeed',
+        blockType: BlockType.REPORTER,
+        text: '現在の角速度（deg/s）',
+        arguments: {}
+      }, {
+        opcode: 'subTotalAngle',
+        blockType: BlockType.REPORTER,
+        text: '回転した角度の合計（deg）',
+        arguments: {}
+      }, {
+        opcode: 'clearAngle',
+        blockType: BlockType.COMMAND,
+        text: '合計角度を0にする',
+        arguments: {}
+      },
+      // ── 車輪 ──
+      '---', {
+        opcode: 'setWheelSpeed',
+        blockType: BlockType.COMMAND,
+        text: '左車輪を [LEFT] cm/s、右車輪を [RIGHT] cm/sにする',
+        arguments: {
+          LEFT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          RIGHT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          }
+        }
+      }, {
+        opcode: 'sendWheelVT',
+        blockType: BlockType.COMMAND,
+        text: '左車輪 [LEFT] cm/s、右車輪 [RIGHT] cm/sで [TIME] 秒進む',
+        arguments: {
+          LEFT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          RIGHT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          TIME: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 1
+          }
+        }
+      }, {
+        opcode: 'changeWheelSpeed',
+        blockType: BlockType.COMMAND,
+        text: '左車輪を [LEFT] cm/sずつ、右車輪を [RIGHT] cm/sずつ変える',
+        arguments: {
+          LEFT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 5
+          },
+          RIGHT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 5
+          }
+        }
+      }, {
+        opcode: 'subLeftWheelSpeed',
+        blockType: BlockType.REPORTER,
+        text: '左車輪の速度（cm/s）',
+        arguments: {}
+      }, {
+        opcode: 'subRightWheelSpeed',
+        blockType: BlockType.REPORTER,
+        text: '右車輪の速度（cm/s）',
+        arguments: {}
+      }, {
+        opcode: 'subLeftWheelDistance',
+        blockType: BlockType.REPORTER,
+        text: '左車輪が進んだ距離（cm）',
+        arguments: {}
+      }, {
+        opcode: 'subRightWheelDistance',
+        blockType: BlockType.REPORTER,
+        text: '右車輪が進んだ距離（cm）',
+        arguments: {}
+      }, {
+        opcode: 'clearWheelDistance',
+        blockType: BlockType.COMMAND,
+        text: '左右車輪の距離を0にする',
+        arguments: {}
+      },
+      // ── アーム ──
+      '---', {
+        opcode: 'sendJoint',
+        blockType: BlockType.COMMAND,
+        text: '関節 [JOINT] を [ANGLE] 度にする',
+        arguments: {
+          JOINT: {
+            type: ArgumentType.STRING,
+            menu: 'ARM_JOINT',
+            defaultValue: 'arm_flex_joint'
+          },
+          ANGLE: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 0
+          }
+        }
+      }, {
+        opcode: 'sendGripper',
+        blockType: BlockType.COMMAND,
+        text: 'グリッパを [STATE] ',
+        arguments: {
+          STATE: {
+            type: ArgumentType.STRING,
+            menu: 'GRIPPER_STATE',
+            defaultValue: 'open'
+          }
+        }
+      }, {
+        opcode: 'sendArmLift',
+        blockType: BlockType.COMMAND,
+        text: 'アームを [DIRECTION] ',
+        arguments: {
+          DIRECTION: {
+            type: ArgumentType.STRING,
+            menu: 'ARM_DIRECTION',
+            defaultValue: 'up'
+          }
+        }
+      }, {
+        opcode: 'sendArmHeight',
+        blockType: BlockType.COMMAND,
+        text: 'アームの高さを [HEIGHT] cmにする',
+        arguments: {
+          HEIGHT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 0
+          }
+        }
+      },
+      // ── その他 ──
+      '---', {
         opcode: 'sendTalk',
         blockType: BlockType.COMMAND,
         text: '[MSG] としゃべる',
@@ -65774,26 +66021,6 @@ class Scratch3NewBlocks {
           }
         }
       }, {
-        opcode: 'sendOpen',
-        blockType: BlockType.COMMAND,
-        text: 'グリッパを開く',
-        arguments: {}
-      }, {
-        opcode: 'sendClose',
-        blockType: BlockType.COMMAND,
-        text: 'グリッパを閉じる',
-        arguments: {}
-      }, {
-        opcode: 'sendArmUp',
-        blockType: BlockType.COMMAND,
-        text: 'アームを上げる',
-        arguments: {}
-      }, {
-        opcode: 'sendArmDown',
-        blockType: BlockType.COMMAND,
-        text: 'アームを下げる',
-        arguments: {}
-      }, {
         opcode: 'subReply',
         blockType: BlockType.REPORTER,
         text: '相手の発言',
@@ -65802,35 +66029,41 @@ class Scratch3NewBlocks {
         opcode: 'getCamera',
         blockType: BlockType.REPORTER,
         text: 'カメラの値'
-      }]
+      }],
+      menus: {
+        ARM_JOINT: [{
+          text: 'arm_flex（肩）',
+          value: 'arm_flex_joint'
+        }, {
+          text: 'arm_roll（腕のひねり）',
+          value: 'arm_roll_joint'
+        }, {
+          text: 'wrist_flex（手首の曲げ）',
+          value: 'wrist_flex_joint'
+        }, {
+          text: 'wrist_roll（手首のひねり）',
+          value: 'wrist_roll_joint'
+        }],
+        GRIPPER_STATE: [{
+          text: '開く',
+          value: 'open'
+        }, {
+          text: '閉じる',
+          value: 'close'
+        }],
+        ARM_DIRECTION: [{
+          text: '上げる',
+          value: 'up'
+        }, {
+          text: '下げる',
+          value: 'down'
+        }]
+      }
     };
-  }
-
-  // sendMessage({ msg }, util) {
-  //     if (!this._ready) return util.yield();
-  //     if (this.wsOrder && this.wsOrder.readyState === window.WebSocket.OPEN) {
-  //         this.wsOrder.send(msg);
-  //         log.info('debug送信: ' + msg);
-  //     } else {
-  //         log.warn('WebSocketが未接続です');
-  //     }
-  // }
-
-  // getLastMessage() {
-  //     return this.lastReply || '';
-  // }
-
-  // clearLastMessage() {
-  //     this.lastReply = '';
-  // }
-
-  getCamera() {
-    return this.lastCamera || '';
   }
 
   // /unity/order に送信して /unity/response を待つ
   _sendAndWait(message, util) {
-    // _ready になるまで全ブロック待機
     if (!this._ready) {
       return util.yield();
     }
@@ -65852,32 +66085,146 @@ class Scratch3NewBlocks {
     this._waiting = false;
     this._response = null;
   }
+
+  // ── 直線移動 ──
   sendMove(args, util) {
     const value = Cast.toNumber(args.VALUE);
+    if (!this._waiting && this._ready) this._pendingDist = value;
     return this._sendAndWait("move:".concat(value), util);
   }
+  sendMoveVT(args, util) {
+    const speed = Cast.toNumber(args.SPEED);
+    const time = Cast.toNumber(args.TIME);
+    if (!this._waiting && this._ready) this._pendingDist = speed * time;
+    return this._sendAndWait("move_vt:".concat(speed, ":").concat(time), util);
+  }
+  setMoveSpeed(args, util) {
+    const speed = Cast.toNumber(args.SPEED);
+    if (!this._waiting && this._ready) this.moveSpeed = speed;
+    return this._sendAndWait("set_move_speed:".concat(speed), util);
+  }
+  changeMoveSpeed(args, util) {
+    const delta = Cast.toNumber(args.DELTA);
+    if (!this._waiting && this._ready) this.moveSpeed += delta;
+    return this._sendAndWait("change_move_speed:".concat(delta), util);
+  }
+  subMoveSpeed() {
+    return this.moveSpeed;
+  }
+  subTotalDistance() {
+    return this.totalDistance;
+  }
+  clearDistance() {
+    this.totalDistance = 0;
+  }
+
+  // ── 回転 ──
   sendTurn(args, util) {
     const value = Cast.toNumber(args.VALUE);
+    if (!this._waiting && this._ready) this._pendingAngle = value;
     return this._sendAndWait("turn:".concat(value), util);
   }
+  sendTurnVT(args, util) {
+    const speed = Cast.toNumber(args.SPEED);
+    const time = Cast.toNumber(args.TIME);
+    if (!this._waiting && this._ready) this._pendingAngle = speed * time;
+    return this._sendAndWait("turn_vt:".concat(speed, ":").concat(time), util);
+  }
+  setTurnSpeed(args, util) {
+    const speed = Cast.toNumber(args.SPEED);
+    if (!this._waiting && this._ready) this.turnSpeed = speed;
+    return this._sendAndWait("set_turn_speed:".concat(speed), util);
+  }
+  changeTurnSpeed(args, util) {
+    const delta = Cast.toNumber(args.DELTA);
+    if (!this._waiting && this._ready) this.turnSpeed += delta;
+    return this._sendAndWait("change_turn_speed:".concat(delta), util);
+  }
+  subTurnSpeed() {
+    return this.turnSpeed;
+  }
+  subTotalAngle() {
+    return this.totalAngle;
+  }
+  clearAngle() {
+    this.totalAngle = 0;
+  }
+
+  // ── 車輪 ──
+  setWheelSpeed(args, util) {
+    const left = Cast.toNumber(args.LEFT);
+    const right = Cast.toNumber(args.RIGHT);
+    if (!this._waiting && this._ready) {
+      this.leftWheelSpeed = left;
+      this.rightWheelSpeed = right;
+    }
+    return this._sendAndWait("set_wheel:".concat(left, ":").concat(right), util);
+  }
+  sendWheelVT(args, util) {
+    const left = Cast.toNumber(args.LEFT);
+    const right = Cast.toNumber(args.RIGHT);
+    const time = Cast.toNumber(args.TIME);
+    if (!this._waiting && this._ready) {
+      this._pendingLeftDist = left * time;
+      this._pendingRightDist = right * time;
+    }
+    return this._sendAndWait("wheel_vt:".concat(left, ":").concat(right, ":").concat(time), util);
+  }
+  changeWheelSpeed(args, util) {
+    const left = Cast.toNumber(args.LEFT);
+    const right = Cast.toNumber(args.RIGHT);
+    if (!this._waiting && this._ready) {
+      this.leftWheelSpeed += left;
+      this.rightWheelSpeed += right;
+    }
+    return this._sendAndWait("change_wheel:".concat(left, ":").concat(right), util);
+  }
+  subLeftWheelSpeed() {
+    return this.leftWheelSpeed;
+  }
+  subRightWheelSpeed() {
+    return this.rightWheelSpeed;
+  }
+  subLeftWheelDistance() {
+    return this.leftWheelDistance;
+  }
+  subRightWheelDistance() {
+    return this.rightWheelDistance;
+  }
+  clearWheelDistance() {
+    this.leftWheelDistance = 0;
+    this.rightWheelDistance = 0;
+  }
+
+  // ── アーム ──
+  sendJoint(args, util) {
+    const joint = Cast.toString(args.JOINT);
+    const angle = Cast.toNumber(args.ANGLE);
+    return this._sendAndWait("joint:".concat(joint, ":").concat(angle), util);
+  }
+  sendGripper(args, util) {
+    const state = Cast.toString(args.STATE);
+    return this._sendAndWait("gripper:".concat(state), util);
+  }
+  sendArmLift(args, util) {
+    const dir = Cast.toString(args.DIRECTION);
+    return this._sendAndWait("arm_lift:".concat(dir), util);
+  }
+  sendArmHeight(args, util) {
+    const height = Cast.toNumber(args.HEIGHT);
+    return this._sendAndWait("arm_height:".concat(height), util);
+  }
+
+  // ── その他 ──
   sendTalk(args, util) {
     const msg = Cast.toString(args.MSG);
     return this._sendAndWait("talk:".concat(msg), util);
   }
-  sendOpen(args, util) {
-    return this._sendAndWait('open', util);
-  }
-  sendClose(args, util) {
-    return this._sendAndWait('close', util);
-  }
-  sendArmUp(args, util) {
-    return this._sendAndWait('arm_up', util);
-  }
-  sendArmDown(args, util) {
-    return this._sendAndWait('arm_down', util);
-  }
   subReply() {
     return this.lastReply || '';
+  }
+  getCamera() {
+    return this.lastCamera || '';
   }
 }
 module.exports = Scratch3NewBlocks;
