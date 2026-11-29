@@ -65661,27 +65661,13 @@ class Scratch3NewBlocks {
     this.lastReply = '';
     this.lastCamera = '';
 
-    // 直線移動
-    this.moveSpeed = 50;
-    this.totalDistance = 0;
-    this._pendingDist = undefined;
-
-    // 回転
-    this.turnSpeed = 50;
-    this.totalAngle = 0;
-    this._pendingAngle = undefined;
-
-    // 車輪
-    this.leftWheelSpeed = 50;
-    this.rightWheelSpeed = 50;
-    this.leftWheelDistance = 0;
-    this.rightWheelDistance = 0;
-    this._pendingLeftDist = undefined;
-    this._pendingRightDist = undefined;
+    // 速度・移動量は Unity の /unity/odom から受け取った実測値を使う
+    this.odom = Scratch3NewBlocks._emptyOdom();
     this.wsOrder = null;
     this.wsResponse = null;
     this.wsReply = null;
     this.wsCamera = null;
+    this.wsOdom = null;
     this.runtime.on('PROJECT_START', () => this._autoConnect());
   }
   _resetState() {
@@ -65690,22 +65676,28 @@ class Scratch3NewBlocks {
     this._response = null;
     this.lastReply = '';
     this.lastCamera = '';
-    this.moveSpeed = 50;
-    this.totalDistance = 0;
-    this._pendingDist = undefined;
-    this.turnSpeed = 50;
-    this.totalAngle = 0;
-    this._pendingAngle = undefined;
-    this.leftWheelSpeed = 50;
-    this.rightWheelSpeed = 50;
-    this.leftWheelDistance = 0;
-    this.rightWheelDistance = 0;
-    this._pendingLeftDist = undefined;
-    this._pendingRightDist = undefined;
+    this.odom = Scratch3NewBlocks._emptyOdom();
+  }
+  static _emptyOdom() {
+    return {
+      move_speed: 0,
+      turn_speed: 0,
+      left_wheel_speed: 0,
+      right_wheel_speed: 0,
+      total_distance: 0,
+      total_angle: 0,
+      left_wheel_distance: 0,
+      right_wheel_distance: 0
+    };
+  }
+
+  // 表示用に小数第1位で丸める
+  _odomValue(key) {
+    return Math.round((this.odom[key] || 0) * 10) / 10;
   }
   async _autoConnect() {
     this._resetState();
-    [this.wsOrder, this.wsResponse, this.wsReply, this.wsCamera].forEach(ws => {
+    [this.wsOrder, this.wsResponse, this.wsReply, this.wsCamera, this.wsOdom].forEach(ws => {
       if (ws) try {
         ws.close();
       } catch (e) {}
@@ -65715,6 +65707,7 @@ class Scratch3NewBlocks {
     this.wsResponse = new window.WebSocket("".concat(UNITY_WS_URL, "/unity/response"));
     this.wsReply = new window.WebSocket("".concat(UNITY_WS_URL, "/unity/reply"));
     this.wsCamera = new window.WebSocket("".concat(UNITY_WS_URL, "/unity/camera"));
+    this.wsOdom = new window.WebSocket("".concat(UNITY_WS_URL, "/unity/odom"));
     this.wsOrder.onopen = () => log.info('🟢 order 接続成功');
     this.wsOrder.onerror = e => log.error('🔴 order エラー:', e);
     this.wsOrder.onclose = () => log.warn('🟡 order 切断');
@@ -65724,21 +65717,6 @@ class Scratch3NewBlocks {
     this.wsResponse.onmessage = e => {
       log.info('📩 response 受信: ' + e.data);
       if (this._waiting) {
-        // 応答受信時に蓄積処理
-        if (this._pendingDist !== undefined) {
-          this.totalDistance += this._pendingDist;
-          this._pendingDist = undefined;
-        }
-        if (this._pendingAngle !== undefined) {
-          this.totalAngle += this._pendingAngle;
-          this._pendingAngle = undefined;
-        }
-        if (this._pendingLeftDist !== undefined) {
-          this.leftWheelDistance += this._pendingLeftDist;
-          this.rightWheelDistance += this._pendingRightDist;
-          this._pendingLeftDist = undefined;
-          this._pendingRightDist = undefined;
-        }
         this._response = e.data;
       }
     };
@@ -65754,6 +65732,16 @@ class Scratch3NewBlocks {
     this.wsCamera.onclose = () => log.warn('🟡 camera 切断');
     this.wsCamera.onmessage = e => {
       this.lastCamera = e.data;
+    };
+    this.wsOdom.onopen = () => log.info('🟢 odom 接続成功');
+    this.wsOdom.onerror = e => log.error('🔴 odom エラー:', e);
+    this.wsOdom.onclose = () => log.warn('🟡 odom 切断');
+    this.wsOdom.onmessage = e => {
+      try {
+        this.odom = JSON.parse(e.data);
+      } catch (err) {
+        log.warn('odom の解析に失敗: ' + e.data);
+      }
     };
     log.info('⏳ Waiting 1 sec for stable connection...');
     await new Promise(res => setTimeout(res, 1000));
@@ -66089,111 +66077,90 @@ class Scratch3NewBlocks {
   // ── 直線移動 ──
   sendMove(args, util) {
     const value = Cast.toNumber(args.VALUE);
-    if (!this._waiting && this._ready) this._pendingDist = value;
     return this._sendAndWait("move:".concat(value), util);
   }
   sendMoveVT(args, util) {
     const speed = Cast.toNumber(args.SPEED);
     const time = Cast.toNumber(args.TIME);
-    if (!this._waiting && this._ready) this._pendingDist = speed * time;
     return this._sendAndWait("move_vt:".concat(speed, ":").concat(time), util);
   }
   setMoveSpeed(args, util) {
     const speed = Cast.toNumber(args.SPEED);
-    if (!this._waiting && this._ready) this.moveSpeed = speed;
     return this._sendAndWait("set_move_speed:".concat(speed), util);
   }
   changeMoveSpeed(args, util) {
     const delta = Cast.toNumber(args.DELTA);
-    if (!this._waiting && this._ready) this.moveSpeed += delta;
     return this._sendAndWait("change_move_speed:".concat(delta), util);
   }
   subMoveSpeed() {
-    return this.moveSpeed;
+    return this._odomValue('move_speed');
   }
   subTotalDistance() {
-    return this.totalDistance;
+    return this._odomValue('total_distance');
   }
-  clearDistance() {
-    this.totalDistance = 0;
+  clearDistance(args, util) {
+    return this._sendAndWait('clear_distance', util);
   }
 
   // ── 回転 ──
   sendTurn(args, util) {
     const value = Cast.toNumber(args.VALUE);
-    if (!this._waiting && this._ready) this._pendingAngle = value;
     return this._sendAndWait("turn:".concat(value), util);
   }
   sendTurnVT(args, util) {
     const speed = Cast.toNumber(args.SPEED);
     const time = Cast.toNumber(args.TIME);
-    if (!this._waiting && this._ready) this._pendingAngle = speed * time;
     return this._sendAndWait("turn_vt:".concat(speed, ":").concat(time), util);
   }
   setTurnSpeed(args, util) {
     const speed = Cast.toNumber(args.SPEED);
-    if (!this._waiting && this._ready) this.turnSpeed = speed;
     return this._sendAndWait("set_turn_speed:".concat(speed), util);
   }
   changeTurnSpeed(args, util) {
     const delta = Cast.toNumber(args.DELTA);
-    if (!this._waiting && this._ready) this.turnSpeed += delta;
     return this._sendAndWait("change_turn_speed:".concat(delta), util);
   }
   subTurnSpeed() {
-    return this.turnSpeed;
+    return this._odomValue('turn_speed');
   }
   subTotalAngle() {
-    return this.totalAngle;
+    return this._odomValue('total_angle');
   }
-  clearAngle() {
-    this.totalAngle = 0;
+  clearAngle(args, util) {
+    return this._sendAndWait('clear_angle', util);
   }
 
   // ── 車輪 ──
   setWheelSpeed(args, util) {
     const left = Cast.toNumber(args.LEFT);
     const right = Cast.toNumber(args.RIGHT);
-    if (!this._waiting && this._ready) {
-      this.leftWheelSpeed = left;
-      this.rightWheelSpeed = right;
-    }
     return this._sendAndWait("set_wheel:".concat(left, ":").concat(right), util);
   }
   sendWheelVT(args, util) {
     const left = Cast.toNumber(args.LEFT);
     const right = Cast.toNumber(args.RIGHT);
     const time = Cast.toNumber(args.TIME);
-    if (!this._waiting && this._ready) {
-      this._pendingLeftDist = left * time;
-      this._pendingRightDist = right * time;
-    }
     return this._sendAndWait("wheel_vt:".concat(left, ":").concat(right, ":").concat(time), util);
   }
   changeWheelSpeed(args, util) {
     const left = Cast.toNumber(args.LEFT);
     const right = Cast.toNumber(args.RIGHT);
-    if (!this._waiting && this._ready) {
-      this.leftWheelSpeed += left;
-      this.rightWheelSpeed += right;
-    }
     return this._sendAndWait("change_wheel:".concat(left, ":").concat(right), util);
   }
   subLeftWheelSpeed() {
-    return this.leftWheelSpeed;
+    return this._odomValue('left_wheel_speed');
   }
   subRightWheelSpeed() {
-    return this.rightWheelSpeed;
+    return this._odomValue('right_wheel_speed');
   }
   subLeftWheelDistance() {
-    return this.leftWheelDistance;
+    return this._odomValue('left_wheel_distance');
   }
   subRightWheelDistance() {
-    return this.rightWheelDistance;
+    return this._odomValue('right_wheel_distance');
   }
-  clearWheelDistance() {
-    this.leftWheelDistance = 0;
-    this.rightWheelDistance = 0;
+  clearWheelDistance(args, util) {
+    return this._sendAndWait('clear_wheel_distance', util);
   }
 
   // ── アーム ──
