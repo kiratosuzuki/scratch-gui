@@ -65686,8 +65686,8 @@ class Scratch3NewBlocks {
       right_wheel_speed: 0,
       total_distance: 0,
       total_angle: 0,
-      left_wheel_distance: 0,
-      right_wheel_distance: 0
+      left_wheel_rotation: 0,
+      right_wheel_rotation: 0
     };
   }
 
@@ -65877,23 +65877,23 @@ class Scratch3NewBlocks {
       },
       // ── 車輪 ──
       '---', {
-        opcode: 'setWheelSpeed',
+        opcode: 'sendWheelRotation',
         blockType: BlockType.COMMAND,
-        text: '左車輪を [LEFT] cm/s、右車輪を [RIGHT] cm/sにする',
+        text: '左車輪 [LEFT] 回転、右車輪を [RIGHT] 回転させる',
         arguments: {
           LEFT: {
             type: ArgumentType.NUMBER,
-            defaultValue: 50
+            defaultValue: 0
           },
           RIGHT: {
             type: ArgumentType.NUMBER,
-            defaultValue: 50
+            defaultValue: 0
           }
         }
       }, {
         opcode: 'sendWheelVT',
         blockType: BlockType.COMMAND,
-        text: '左車輪 [LEFT] cm/s、右車輪 [RIGHT] cm/sで [TIME] 秒進む',
+        text: '左車輪 [LEFT] cm/s、右車輪 [RIGHT] cm/sで [TIME] 秒回す',
         arguments: {
           LEFT: {
             type: ArgumentType.NUMBER,
@@ -65906,6 +65906,20 @@ class Scratch3NewBlocks {
           TIME: {
             type: ArgumentType.NUMBER,
             defaultValue: 1
+          }
+        }
+      }, {
+        opcode: 'setWheelSpeed',
+        blockType: BlockType.COMMAND,
+        text: '左車輪を [LEFT] cm/s、右車輪を [RIGHT] cm/sにする',
+        arguments: {
+          LEFT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
+          },
+          RIGHT: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 50
           }
         }
       }, {
@@ -65933,19 +65947,19 @@ class Scratch3NewBlocks {
         text: '右車輪の速度（cm/s）',
         arguments: {}
       }, {
-        opcode: 'subLeftWheelDistance',
+        opcode: 'subLeftWheelRotation',
         blockType: BlockType.REPORTER,
-        text: '左車輪が進んだ距離（cm）',
+        text: '左車輪の回転数',
         arguments: {}
       }, {
-        opcode: 'subRightWheelDistance',
+        opcode: 'subRightWheelRotation',
         blockType: BlockType.REPORTER,
-        text: '右車輪が進んだ距離（cm）',
+        text: '右車輪の回転数',
         arguments: {}
       }, {
-        opcode: 'clearWheelDistance',
+        opcode: 'clearWheelRotation',
         blockType: BlockType.COMMAND,
-        text: '左右車輪の距離を0にする',
+        text: '左右車輪の回転数を0にする',
         arguments: {}
       },
       // ── アーム ──
@@ -66131,6 +66145,11 @@ class Scratch3NewBlocks {
   }
 
   // ── 車輪 ──
+  sendWheelRotation(args, util) {
+    const left = Cast.toNumber(args.LEFT);
+    const right = Cast.toNumber(args.RIGHT);
+    return this._sendAndWait("wheel_rotation:".concat(left, ":").concat(right), util);
+  }
   setWheelSpeed(args, util) {
     const left = Cast.toNumber(args.LEFT);
     const right = Cast.toNumber(args.RIGHT);
@@ -66153,14 +66172,14 @@ class Scratch3NewBlocks {
   subRightWheelSpeed() {
     return this._odomValue('right_wheel_speed');
   }
-  subLeftWheelDistance() {
-    return this._odomValue('left_wheel_distance');
+  subLeftWheelRotation() {
+    return this._odomValue('left_wheel_rotation');
   }
-  subRightWheelDistance() {
-    return this._odomValue('right_wheel_distance');
+  subRightWheelRotation() {
+    return this._odomValue('right_wheel_rotation');
   }
-  clearWheelDistance(args, util) {
-    return this._sendAndWait('clear_wheel_distance', util);
+  clearWheelRotation(args, util) {
+    return this._sendAndWait('clear_wheel_rotation', util);
   }
 
   // ── アーム ──
