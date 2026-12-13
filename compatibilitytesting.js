@@ -65879,7 +65879,7 @@ class Scratch3NewBlocks {
       '---', {
         opcode: 'sendWheelRotation',
         blockType: BlockType.COMMAND,
-        text: '左車輪 [LEFT] 回転、右車輪を [RIGHT] 回転させる',
+        text: '左車輪を [LEFT] 回転、右車輪を [RIGHT] 回転させる',
         arguments: {
           LEFT: {
             type: ArgumentType.NUMBER,
@@ -65979,6 +65979,31 @@ class Scratch3NewBlocks {
           }
         }
       }, {
+        opcode: 'jointSpec',
+        blockType: BlockType.REPORTER,
+        text: '関節 [JOINT] を [ANGLE] 度',
+        arguments: {
+          JOINT: {
+            type: ArgumentType.STRING,
+            menu: 'ARM_JOINT',
+            defaultValue: 'arm_flex_joint'
+          },
+          ANGLE: {
+            type: ArgumentType.NUMBER,
+            defaultValue: 0
+          }
+        }
+      }, {
+        opcode: 'sendJointMulti',
+        blockType: BlockType.COMMAND,
+        text: '[SPECS] を同時に動かす（関節）',
+        arguments: {
+          SPECS: {
+            type: ArgumentType.STRING,
+            defaultValue: ' '
+          }
+        }
+      }, {
         opcode: 'sendGripper',
         blockType: BlockType.COMMAND,
         text: 'グリッパを [STATE] ',
@@ -66034,16 +66059,16 @@ class Scratch3NewBlocks {
       }],
       menus: {
         ARM_JOINT: [{
-          text: 'arm_flex（肩）',
+          text: 'arm_flex（肩）【-150 ～ 0】',
           value: 'arm_flex_joint'
         }, {
-          text: 'arm_roll（腕のひねり）',
+          text: 'arm_roll（腕のひねり）【-20 ～ 160 】',
           value: 'arm_roll_joint'
         }, {
-          text: 'wrist_flex（手首の曲げ）',
+          text: 'wrist_flex（手首の曲げ）【-220 ～ 120】',
           value: 'wrist_flex_joint'
         }, {
-          text: 'wrist_roll（手首のひねり）',
+          text: 'wrist_roll（手首のひねり）【-210 ～ 110】',
           value: 'wrist_roll_joint'
         }],
         GRIPPER_STATE: [{
@@ -66183,6 +66208,16 @@ class Scratch3NewBlocks {
   }
 
   // ── アーム ──
+  jointSpec(args) {
+    const joint = Cast.toString(args.JOINT);
+    const angle = Cast.toNumber(args.ANGLE);
+    return "".concat(joint, ":").concat(angle, "|");
+  }
+  sendJointMulti(args, util) {
+    const specs = Cast.toString(args.SPECS).split('|').filter(v => v.includes(':'));
+    if (specs.length === 0) return;
+    return this._sendAndWait("joint_multi:".concat(specs.join('|')), util);
+  }
   sendJoint(args, util) {
     const joint = Cast.toString(args.JOINT);
     const angle = Cast.toNumber(args.ANGLE);
