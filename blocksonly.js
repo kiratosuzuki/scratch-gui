@@ -66028,7 +66028,7 @@ class Scratch3NewBlocks {
       }, {
         opcode: 'sendArmHeight',
         blockType: BlockType.COMMAND,
-        text: 'アームの高さを [HEIGHT] cmにする',
+        text: 'アームの高さを [HEIGHT] cmにする（0〜80）',
         arguments: {
           HEIGHT: {
             type: ArgumentType.NUMBER,
