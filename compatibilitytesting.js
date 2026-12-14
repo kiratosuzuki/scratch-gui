@@ -65660,6 +65660,7 @@ class Scratch3NewBlocks {
     this._response = null;
     this.lastReply = '';
     this.lastCamera = '';
+    this.lastScanPosition = 'none';
 
     // 速度・移動量は Unity の /unity/odom から受け取った実測値を使う
     this.odom = Scratch3NewBlocks._emptyOdom();
@@ -65668,6 +65669,7 @@ class Scratch3NewBlocks {
     this.wsReply = null;
     this.wsCamera = null;
     this.wsOdom = null;
+    this.wsScanPosition = null;
     this.runtime.on('PROJECT_START', () => this._autoConnect());
   }
   _resetState() {
@@ -65676,6 +65678,7 @@ class Scratch3NewBlocks {
     this._response = null;
     this.lastReply = '';
     this.lastCamera = '';
+    this.lastScanPosition = 'none';
     this.odom = Scratch3NewBlocks._emptyOdom();
   }
   static _emptyOdom() {
@@ -65697,7 +65700,7 @@ class Scratch3NewBlocks {
   }
   async _autoConnect() {
     this._resetState();
-    [this.wsOrder, this.wsResponse, this.wsReply, this.wsCamera, this.wsOdom].forEach(ws => {
+    [this.wsOrder, this.wsResponse, this.wsReply, this.wsCamera, this.wsOdom, this.wsScanPosition].forEach(ws => {
       if (ws) try {
         ws.close();
       } catch (e) {}
@@ -65742,6 +65745,14 @@ class Scratch3NewBlocks {
       } catch (err) {
         log.warn('odom の解析に失敗: ' + e.data);
       }
+    };
+    this.wsScanPosition = new window.WebSocket("".concat(UNITY_WS_URL, "/unity/scan_position"));
+    this.wsScanPosition.onopen = () => log.info('🟢 scan_position 接続成功');
+    this.wsScanPosition.onerror = e => log.error('🔴 scan_position エラー:', e);
+    this.wsScanPosition.onclose = () => log.warn('🟡 scan_position 切断');
+    this.wsScanPosition.onmessage = e => {
+      this.lastScanPosition = e.data.trim();
+      log.info('📩 scan_position 受信: ' + this.lastScanPosition);
     };
     log.info('⏳ Waiting 1 sec for stable connection...');
     await new Promise(res => setTimeout(res, 1000));
@@ -66036,6 +66047,17 @@ class Scratch3NewBlocks {
           }
         }
       },
+      // ── スキャン ──
+      '---', {
+        opcode: 'getCamera',
+        blockType: BlockType.REPORTER,
+        text: 'カメラの値'
+      }, {
+        opcode: 'subScanPosition',
+        blockType: BlockType.REPORTER,
+        text: '対象の位置',
+        arguments: {}
+      },
       // ── その他 ──
       '---', {
         opcode: 'sendTalk',
@@ -66052,10 +66074,6 @@ class Scratch3NewBlocks {
         blockType: BlockType.REPORTER,
         text: '相手の発言',
         arguments: {}
-      }, {
-        opcode: 'getCamera',
-        blockType: BlockType.REPORTER,
-        text: 'カメラの値'
       }],
       menus: {
         ARM_JOINT: [{
@@ -66240,6 +66258,11 @@ class Scratch3NewBlocks {
   sendTalk(args, util) {
     const msg = Cast.toString(args.MSG);
     return this._sendAndWait("talk:".concat(msg), util);
+  }
+
+  // ── スキャン ──
+  subScanPosition() {
+    return this.lastScanPosition;
   }
   subReply() {
     return this.lastReply || '';
